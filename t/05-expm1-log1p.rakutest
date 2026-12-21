@@ -1,0 +1,152 @@
+use v6.d;
+
+use Math::SpecialFunctions::Native;
+use Test;
+
+# An absolute tolerance of zero makes small nonzero components meaningful.
+# The comparison also rejects NaN and unexpected infinities.
+sub is-close(Real $got, Real $expected, Str $description,
+             :$rel-tol = 5e-15, :$abs-tol = 0e0) {
+    my $ok = $got == $expected || (
+        $got.abs < Inf && $expected.abs < Inf &&
+        abs($got - $expected) <= $abs-tol + $rel-tol * abs($expected)
+    );
+    ok $ok, $description;
+    diag "expected $expected, got $got" unless $ok;
+}
+
+sub is-complex-close(Complex $got, Complex $expected, Str $description,
+                     :$rel-tol = 5e-15, :$abs-tol = 0e0) {
+    subtest $description, {
+        is-close $got.re, $expected.re, 'real part', :$rel-tol, :$abs-tol;
+        is-close $got.im, $expected.im, 'imaginary part', :$rel-tol, :$abs-tol;
+    }
+}
+
+# Reference values were computed with mpmath at 80 or more decimal digits from the
+# exact binary64 inputs, then rounded to binary64. No mpmath dependency is
+# needed to run these tests.
+subtest 'Real expm1', {
+    for (
+        1e0    => 1.7182818284590452e0,
+        0.5e0  => 6.4872127070012815e-1,
+        -0.5e0 => -3.934693402873666e-1,
+        1e-8   => 1.0000000050000000e-8,
+        -1e-8  => -9.9999999500000004e-9,
+        1e-15  => 1.0000000000000006e-15,
+        -1e-15 => -9.9999999999999958e-16,
+    ) -> $case {
+        is-close expm1($case.key.Num), $case.value, "expm1({$case.key})";
+    }
+
+    is-close expm1(1/2), 6.4872127070012815e-1, 'accepts Rat';
+    is expm1(0).raku, '0e0', 'accepts Int and returns Num';
+    is expm1(-0e0).raku, '-0e0', 'preserves negative zero';
+    is expm1(Inf), Inf, 'positive infinity';
+    is expm1(-Inf), -1e0, 'negative infinity';
+    ok expm1(NaN).isNaN, 'NaN propagates';
+};
+
+subtest 'Real log1p', {
+    for (
+        1e0     => 6.9314718055994531e-1,
+        0.5e0   => 4.0546510810816438e-1,
+        -0.5e0  => -6.9314718055994531e-1,
+        1e-8    => 9.9999999500000005e-9,
+        -1e-8   => -1.0000000050000001e-8,
+        1e-15   => 9.9999999999999958e-16,
+        -1e-15  => -1.0000000000000006e-15,
+        -0.9999999999999999e0 => -3.6736800569677101e1,
+    ) -> $case {
+        is-close log1p($case.key.Num), $case.value, "log1p({$case.key})";
+    }
+
+    is-close log1p(1/2), 4.0546510810816438e-1, 'accepts Rat';
+    is log1p(0).raku, '0e0', 'accepts Int and returns Num';
+    is log1p(-0e0).raku, '-0e0', 'preserves negative zero';
+    is log1p(-1), -Inf, 'pole at -1';
+    ok log1p(-2).isNaN, 'below the real domain';
+    is log1p(Inf), Inf, 'positive infinity';
+    ok log1p(-Inf).isNaN, 'negative infinity is outside the real domain';
+    ok log1p(NaN).isNaN, 'NaN propagates';
+};
+
+subtest 'Complex expm1', {
+    is-complex-close expm1(Complex.new(0e0, 0e0)), Complex.new(0e0, 0e0), 'zero';
+    # pi is a binary64 approximation, so its sine is small but nonzero.
+    is-complex-close expm1(Complex.new(0e0, pi)),
+        Complex.new(-2e0, 1.2246467991473532e-16), 'imaginary pi';
+    is-complex-close expm1(Complex.new(1e-15, 2e-15)),
+        Complex.new(9.9999999999999858e-16, 2.0000000000000022e-15), 'tiny components';
+    is-complex-close expm1(Complex.new(0e0, 1e-12)),
+        Complex.new(-5e-25, 1e-12), 'tiny real result from imaginary input';
+    is-complex-close expm1(Complex.new(9.999e-6, -9.999e-6)),
+        Complex.new(9.9989999996667653e-6, -9.9990999803342337e-6), 'inside series cutoff';
+    is-complex-close expm1(Complex.new(1e-5, -1e-5)),
+        Complex.new(9.9999999996666658e-6, -1.0000100000333334e-5), 'at series cutoff';
+    is-complex-close expm1(Complex.new(2e0, 1e-12)),
+        Complex.new(6.3890560989306502e0, 7.3890560989306502e-12), 'mixed scales';
+
+    my $large = expm1(Complex.new(709.8e0, 0.7853981633974483e0));
+    todo 'complex expm1 overflows before scaling finite components', 2;
+    is-close $large.re, 1.2933267406957810e308, 'large finite real component';
+    is-close $large.im, 1.2933267406957809e308, 'large finite imaginary component';
+
+    my $infinite = expm1(Complex.new(Inf, 0e0));
+    is $infinite.re, Inf, 'infinite real input: real component';
+    todo 'complex expm1 multiplies infinity by zero';
+    is $infinite.im, 0e0, 'infinite real input: imaginary component';
+};
+
+subtest 'Complex log1p', {
+    is-complex-close log1p(Complex.new(0e0, 0e0)), Complex.new(0e0, 0e0), 'zero';
+    is-complex-close log1p(Complex.new(1e-15, 2e-15)),
+        Complex.new(1.0000000000000016e-15, 1.9999999999999982e-15), 'tiny components';
+    is-complex-close log1p(Complex.new(9.999e-6, -9.999e-6)),
+        Complex.new(9.9989999993335436e-6, -9.9989000206654670e-6), 'inside series cutoff';
+    is-complex-close log1p(Complex.new(1e-5, -1e-5)),
+        Complex.new(9.9999999993333442e-6, -9.9999000006666675e-6), 'at series cutoff';
+    is-complex-close log1p(Complex.new(3e0, 4e0)),
+        Complex.new(1.7328679513998633e0, 0.7853981633974483e0), 'first quadrant';
+    is-complex-close log1p(Complex.new(-2e0, 0e0)), Complex.new(0e0, pi), 'upper branch cut';
+    is-complex-close log1p(Complex.new(-2e0, -0e0)), Complex.new(0e0, -pi), 'lower branch cut';
+    is-complex-close log1p(Complex.new(-2e0, 1e-10)),
+        Complex.new(5e-21, 3.1415926534897932e0), 'above branch cut';
+    is-complex-close log1p(Complex.new(-2e0, -1e-10)),
+        Complex.new(5e-21, -3.1415926534897932e0), 'below branch cut';
+
+    my $pole = log1p(Complex.new(-1e0, 0e0));
+    is $pole.re, -Inf, 'pole: real component';
+    is $pole.im, 0e0, 'pole: imaginary component';
+
+    my $near-pole = log1p(Complex.new(-1e0, 1e-10));
+    todo 'complex log1p loses the distance to the pole';
+    is-close $near-pole.re, -2.3025850929940457e1, 'finite near-pole real component';
+    is-close $near-pole.im, 1.5707963267948966e0, 'near-pole imaginary component';
+
+    my $near-real-pole = log1p(Complex.new(-0.99999999e0, 0e0));
+    todo 'complex log1p loses precision near the pole';
+    is-close $near-real-pole.re, -1.8420680738927606e1, 'real component close to -1';
+
+    my $large = log1p(Complex.new(1e200, 1e200));
+    todo 'complex log1p squares large finite components';
+    is-close $large.re, 4.6086359218908911e2, 'large finite real component';
+    is-close $large.im, 0.7853981633974483e0, 'large finite imaginary component';
+
+    my $infinite = log1p(Complex.new(-Inf, 0e0));
+    todo 'complex log1p combines negative and positive infinities';
+    is $infinite.re, Inf, 'negative infinite real input: real component';
+    is-close $infinite.im, pi, 'negative infinite real input: imaginary component';
+};
+
+subtest 'Inverse identities in the principal strip', {
+    for 0.5e0, -0.5e0, 1e-12, -1e-12 -> $x {
+        is-close log1p(expm1($x)), $x, "real round trip for $x";
+    }
+    for Complex.new(1.5e0, 0.7e0), Complex.new(-1.2e0, -0.8e0),
+        Complex.new(1e-8, -3e-8) -> $z {
+        is-complex-close log1p(expm1($z)), $z, "complex round trip for $z";
+    }
+};
+
+done-testing;

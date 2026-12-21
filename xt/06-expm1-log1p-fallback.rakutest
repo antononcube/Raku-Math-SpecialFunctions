@@ -1,0 +1,158 @@
+use v6.d;
+use Test;
+
+# Compile the real module in a fresh process with only its library name changed.
+# The callback records every attempted NativeCall lookup; the named library
+# cannot exist, so all public calls must use the Raku implementations.
+my $module-path = $?FILE.IO.absolute.IO.parent.parent
+    .add('lib/Math/SpecialFunctions/Native.rakumod');
+my $source = $module-path.slurp;
+my $start = $source.index('my constant LIBM =');
+my $end = $start.defined ?? $source.index(';', $start) !! Nil;
+if !$start.defined || !$end.defined {
+    flunk 'could not configure a missing library for the fallback test';
+    done-testing;
+    exit 1;
+}
+substr-rw($source, $start, $end - $start + 1) = q:to/LIBRARY/;
+my constant LIBM = sub {
+    note 'NATIVE_PROBE';
+    '/nonexistent-raku-specialfunctions-libm.so'
+};
+LIBRARY
+
+my $checks = q:to/CHECKS/;
+use Test;
+
+# Make the first calls concurrently to exercise initialization as well as reuse.
+my $gate = Promise.new;
+my @calls = (^32).map: {
+    start {
+        await $gate;
+        abs(expm1(0.1e0) - 0.10517091807564763e0) < 1e-15 &&
+        abs(log1p(0.1e0) - 0.09531017980432487e0) < 1e-15
+    }
+};
+$gate.keep(True);
+my @results = await @calls;
+ok @results.elems == 32 && @results.grep(!*).elems == 0, 'concurrent fallback calls';
+
+for (
+    -0.5000000000000001e0 => -0.39346934028736664e0,
+    -0.5e0 => -0.39346934028736658e0,
+    -0.49999999999999994e0 => -0.39346934028736654e0,
+    -0.1e0 => -0.09516258196404043e0,
+    0.1e0 => 0.10517091807564763e0,
+    0.49999999999999994e0 => 0.64872127070012806e0,
+    0.5e0 => 0.64872127070012815e0,
+    1e-15 => 1.0000000000000006e-15,
+    -1e-15 => -9.9999999999999958e-16,
+    700e0 => 1.0142320547350045e304,
+) -> $case {
+    is-approx expm1($case.key.Num), $case.value, "fallback expm1({$case.key})", :rel-tol(4e-15);
+}
+for (
+    -0.9999999999999999e0 => -36.736800569677101e0,
+    -0.5000000000000001e0 => -0.69314718055994553e0,
+    -0.5e0 => -0.69314718055994531e0,
+    -0.49999999999999994e0 => -0.69314718055994520e0,
+    -0.1e0 => -0.10536051565782631e0,
+    0.1e0 => 0.09531017980432487e0,
+    0.49999999999999994e0 => 0.40546510810816434e0,
+    0.5e0 => 0.40546510810816438e0,
+    1e-15 => 9.9999999999999958e-16,
+    -1e-15 => -1.0000000000000006e-15,
+    1e300 => 690.77552789821371e0,
+) -> $case {
+    is-approx log1p($case.key.Num), $case.value, "fallback log1p({$case.key})", :rel-tol(4e-15);
+}
+
+for &expm1, &log1p -> &function {
+    is function(-0e0).raku, '-0e0', 'negative zero';
+    is function(1e-320), 1e-320, 'positive subnormal';
+    is function(-1e-320), -1e-320, 'negative subnormal';
+    is function(Inf), Inf, 'positive infinity';
+    ok function(NaN).isNaN, 'NaN propagates';
+}
+is expm1(-Inf), -1e0, 'expm1 negative infinity';
+is expm1(710e0), Inf, 'expm1 overflow';
+is log1p(-1e0), -Inf, 'log1p pole';
+ok log1p(-2e0).isNaN, 'log1p outside real domain';
+ok log1p(-Inf).isNaN, 'log1p negative infinity';
+
+my $complex-exp = expm1(Complex.new(2e0, 1e-12));
+is-approx $complex-exp.re, 6.3890560989306502e0, 'complex expm1 fallback', :rel-tol(4e-15);
+is-approx $complex-exp.im, 7.3890560989306502e-12, 'complex expm1 imaginary part', :rel-tol(4e-15);
+my $complex-log = log1p(Complex.new(3e0, 4e0));
+is-approx $complex-log.re, 1.7328679513998633e0, 'complex log1p fallback', :rel-tol(4e-15);
+is-approx $complex-log.im, 0.7853981633974483e0, 'complex log1p imaginary part', :rel-tol(4e-15);
+done-testing;
+CHECKS
+
+sub run-checks(Str $module, Str $program) {
+    my $child = run $*EXECUTABLE, '-e', $module ~ "\n" ~ $program, :out, :err;
+    my $output = start { $child.out.slurp-rest };
+    my $errors = start { $child.err.slurp-rest };
+    (await($output), await($errors), $child.exitcode)
+}
+
+sub replace-declaration(Str $module, Str $declaration, Str $replacement) {
+    my $at = $module.index($declaration);
+    die "Test could not find native declaration: $declaration" unless $at.defined;
+    my $copy = $module;
+    substr-rw($copy, $at, $declaration.chars) = $replacement;
+    $copy
+}
+
+my ($output, $errors, $status) = run-checks($source, $checks);
+is $status, 0, 'missing library: fallback passes numerical and concurrency checks';
+diag $output ~ $errors if $status != 0;
+is $errors.lines.grep(* eq 'NATIVE_PROBE').elems, 1,
+    'missing library is checked only once, including concurrent first calls';
+
+my $expm1-declaration = q[sub c-expm1(num64) returns num64 is native(LIBM) is symbol('expm1') { * }];
+my $log1p-declaration = q[sub c-log1p(num64) returns num64 is native(LIBM) is symbol('log1p') { * }];
+
+# Simulate a library that supplies expm1 but cannot resolve log1p. Both
+# functions must then use the fallback, without trying the probes again.
+my $partial = replace-declaration($source, $expm1-declaration, q:to/EXP/);
+sub c-expm1(num64 $x) returns num64 { note 'EXPM1_PROBE'; 0e0 }
+EXP
+$partial = replace-declaration($partial, $log1p-declaration, q:to/LOG/);
+sub c-log1p(num64 $x) returns num64 { note 'LOG1P_PROBE'; die 'missing symbol' }
+LOG
+($output, $errors, $status) = run-checks($partial, $checks);
+is $status, 0, 'missing symbol: both functions use the fallback';
+diag $output ~ $errors if $status != 0;
+is $errors.lines.grep(* eq 'EXPM1_PROBE').elems, 1, 'first symbol is probed once';
+is $errors.lines.grep(* eq 'LOG1P_PROBE').elems, 1, 'missing second symbol is probed once';
+
+# Distinct return values show that the successful probes select both native
+# functions. Count zero-argument probes separately from subsequent calls.
+my $available = replace-declaration($source, $expm1-declaration, q:to/EXP/);
+sub c-expm1(num64 $x) returns num64 { note 'EXPM1_PROBE' if $x == 0e0; 42e0 }
+EXP
+$available = replace-declaration($available, $log1p-declaration, q:to/LOG/);
+sub c-log1p(num64 $x) returns num64 { note 'LOG1P_PROBE' if $x == 0e0; 43e0 }
+LOG
+my $native-checks = q:to/CHECKS/;
+use Test;
+my $gate = Promise.new;
+my @calls = (^32).map: {
+    start {
+        await $gate;
+        expm1(0.1e0) == 42e0 && log1p(0.1e0) == 43e0
+    }
+};
+$gate.keep(True);
+my @results = await @calls;
+ok @results.elems == 32 && @results.grep(!*).elems == 0, 'native calls selected';
+done-testing;
+CHECKS
+($output, $errors, $status) = run-checks($available, $native-checks);
+is $status, 0, 'available library: both native functions are selected';
+diag $output ~ $errors if $status != 0;
+is $errors.lines.grep(* eq 'EXPM1_PROBE').elems, 1, 'available expm1 is probed once';
+is $errors.lines.grep(* eq 'LOG1P_PROBE').elems, 1, 'available log1p is probed once';
+
+done-testing;
