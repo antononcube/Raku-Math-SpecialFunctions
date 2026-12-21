@@ -1,5 +1,11 @@
 # Math::SpecialFunctions
 
+[![MacOS](https://github.com/antononcube/Raku-Math-SpecialFunctions/actions/workflows/macos.yml/badge.svg)](https://github.com/antononcube/Raku-Math-SpecialFunctions/actions/workflows/macos.yml)
+[![Linux](https://github.com/antononcube/Raku-Math-SpecialFunctions/actions/workflows/linux.yml/badge.svg)](https://github.com/antononcube/Raku-Math-SpecialFunctions/actions/workflows/linux.yml)
+[![Windows](https://github.com/antononcube/Raku-Math-SpecialFunctions/actions/workflows/windows.yml/badge.svg)](https://github.com/antononcube/Raku-Math-SpecialFunctions/actions/workflows/windows.yml)
+[![https://raku.land/zef:antononcube/Math::SpecialFunctions](https://raku.land/zef:antononcube/Math::SpecialFunctions/badges/version)](https://raku.land/zef:antononcube/Math::SpecialFunctions)
+[![https://raku.land/zef:antononcube/Math::SpecialFunctions](https://raku.land/zef:antononcube/Math::SpecialFunctions/badges/downloads)](https://raku.land/zef:antononcube/Math::SpecialFunctions)
+
 Raku package for mathematical special functions.
 
 ------
@@ -54,8 +60,8 @@ say "Total time {$tend - $tstart}";
 say "Average time {($tend - $tstart) / 1_000}";
 ```
 ```
-# Total time 0.900635487
-# Average time 0.000900635487
+# Total time 0.903353391
+# Average time 0.000903353391
 ```
 
 ### Binomial
