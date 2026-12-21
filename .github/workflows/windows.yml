@@ -24,5 +24,14 @@ jobs:
           raku-version: ${{ matrix.raku-version }}
       - name: Install Dependencies
         run: zef install --/test --test-depends --deps-only .
+      - name: Run Tests
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path t -Filter '*.rakutest' | ForEach-Object {
+            raku -Ilib $_.FullName
+            if ($LASTEXITCODE -ne 0) {
+              exit $LASTEXITCODE
+            }
+          }
       - name: Run Special Tests
-        run: raku run-tests -i
+        run: raku -Ilib xt/06-expm1-log1p-fallback.rakutest
