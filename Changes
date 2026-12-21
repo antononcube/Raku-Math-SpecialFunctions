@@ -1,0 +1,4 @@
+Changes of the Raku package "Math::SpecialFunctions".
+
+0.1.2 2026-12-21
+    - Implemented &expm1 and &logp1 using NativeCall with fallback to pure Raku.
