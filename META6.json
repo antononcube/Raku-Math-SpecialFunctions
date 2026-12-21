@@ -1,35 +1,31 @@
 {
-  "name": "Math::SpecialFunctions",
-  "description": "Raku package for mathematical special functions.",
-  "version": "0.1.1",
-  "authors": [
-    "Anton Antonov"
-  ],
-  "auth": "zef:antononcube",
-  "depends": [
-  ],
-  "build-depends": [],
-  "test-depends": [],
-  "provides": {
-    "Math::SpecialFunctions": "lib/Math/SpecialFunctions.rakumod"
-  },
-  "resources": [
-  ],
-  "license": "Artistic-2.0",
-  "tags": [
-    "bernoulli",
-    "bernoulli-b",
-    "binomial",
-    "euler's constant",
-    "euler gamma",
-    "factorial",
-    "functions",
-    "gamma",
-    "math",
-    "special",
-    "special function"
-  ],
-  "api": "1",
-  "source-url": "https://github.com/antononcube/Raku-Math-SpecialFunctions.git",
-  "raku": "6.d"
+    "name": "Math::SpecialFunctions",
+    "description": "Raku package for mathematical special functions.",
+    "version": "0.1.2",
+    "raku": "6.d",
+    "authors": [
+        "Anton Antonov"
+    ],
+    "auth": "zef:antononcube",
+    "build-depends": [],
+    "provides": {
+        "Math::SpecialFunctions": "lib/Math/SpecialFunctions.rakumod",
+        "Math::SpecialFunctions::Native": "lib/Math/SpecialFunctions/Native.rakumod"
+    },
+    "license": "Artistic-2.0",
+    "tags": [
+        "bernoulli",
+        "bernoulli-b",
+        "binomial",
+        "euler's constant",
+        "euler gamma",
+        "factorial",
+        "functions",
+        "gamma",
+        "math",
+        "special",
+        "special function"
+    ],
+    "api": "1",
+    "source-url": "https://github.com/antononcube/Raku-Math-SpecialFunctions.git"
 }
